@@ -12,6 +12,7 @@ const NS = 'dshEntryManager'
 const STORAGE_KEY = 'dsh-entry-manager:hidden'
 
 const DEFAULT_SLOTS = [
+  'main',
   'sidebar.panellist',
   'sidebar.panellist.actions',
   'sidebar.footer.action',
@@ -35,6 +36,7 @@ const ALLOWED_CSS_TOKENS = new Set([
   '--dsw-alias-bg-base',
   '--dsw-alias-interactive-bg-hover',
   '--dsw-alias-brand-primary',
+  '--dsh-frame-top-clearance',
   '--dsw-alias-switch-thumb',
   '--dsw-alias-label-primary-foreground',
   '--dsw-focus-ring-width',
@@ -240,7 +242,7 @@ function createSlots() {
       if (!rec.declared) return []
       const winners = new Map()
       for (const entry of rec.entries) {
-        const id = entry.options.id
+        const id = entry.options.id ?? entry.options.key
         const priority = entry.options.priority ?? 0
         const current = winners.get(id)
         if (current === undefined || priority < (current.options.priority ?? 0)) {
@@ -260,10 +262,16 @@ function createSlots() {
         throw new Error(`slot "${options.name}" is not declared`)
       }
       const priority = options.priority ?? 0
-      const id = options.id
-      if (id === undefined) throw new Error(`list slot "${options.name}" requires options.id`)
-      if (rec.entries.some((entry) => entry.options.id === id && (entry.options.priority ?? 0) === priority)) {
-        throw new Error(`list slot "${options.name}" already has an entry with id "${id}" at priority ${priority}`)
+      const id = options.id ?? options.key
+      if (id === undefined) throw new Error(`slot "${options.name}" requires options.id or options.key`)
+      if (
+        rec.entries.some(
+          (entry) =>
+            (entry.options.id ?? entry.options.key) === id &&
+            (entry.options.priority ?? 0) === priority,
+        )
+      ) {
+        throw new Error(`slot "${options.name}" already has an entry with cell "${id}" at priority ${priority}`)
       }
       const entry = {
         options: { ...options, priority },
@@ -478,6 +486,7 @@ function pageStyles(harness) {
 function panelStyles(harness) {
   return styleText(harness, `${SELF}/panel.css`)
 }
+const PANEL_UNPIN_CSS = '[class*="panelList"] [class*="panelUnpin"]{display:none!important}'
 function guideStyles(harness) {
   return styleText(harness, `${SELF}/guide.css`)
 }
@@ -691,7 +700,7 @@ test('fresh install lists all live entries, excludes official composer core, and
   assert.equal(icon.component({ size: 16 }).props.width, 16)
 
   assert.ok(pageStyles(harness).length > 1000)
-  assert.equal(panelStyles(harness), '')
+  assert.equal(panelStyles(harness), PANEL_UNPIN_CSS)
   assert.equal(guideStyles(harness), '')
   assert.equal(harness.document.getElementById(`${SELF}/page.css`).dataset.plugin, SELF)
 
@@ -699,7 +708,7 @@ test('fresh install lists all live entries, excludes official composer core, and
   assert.equal(textOf(findAll(page, (node) => node.props.className === 'dem-title')[0]), '入口管理')
   assert.equal(
     textOf(findAll(page, (node) => node.props.className === 'dem-stats')[0]),
-    '共 14 个入口，已隐藏 0 个',
+    '共 15 个入口，已隐藏 0 个',
   )
   assert.deepEqual(groupTitles(page), [
     '左侧栏 · 面板入口',
@@ -708,16 +717,17 @@ test('fresh install lists all live entries, excludes official composer core, and
     '输入栏入口',
   ])
   const titles = switchTitles(page)
-  assert.equal(titles.length, 14)
+  assert.equal(titles.length, 15)
   assert.ok(titles.includes('「更多」菜单'))
   for (const excluded of ['待办', '目标', '队列']) assert.ok(!titles.includes(excluded))
-  for (const title of ['插件', '自动化任务', 'Cordis 面板', '费用', '文件', '浏览器', '终端', '设计台', '智能体团队']) {
+  for (const title of ['入口管理', '插件', '自动化任务', 'Cordis 面板', '费用', '文件', '浏览器', '终端', '设计台', '智能体团队']) {
     assert.ok(titles.includes(title), `lists ${title}`)
   }
   for (const node of findAll(page, (candidate) => candidate.props.role === 'switch')) {
     assert.equal(node.props['aria-checked'], true)
   }
   const metaTexts = findAll(page, (node) => node.props.className === 'dem-meta').map(textOf)
+  assert.ok(metaTexts.includes('注册者: dsh-entry-manager · dsh-entry-manager'))
   assert.ok(metaTexts.includes('注册者: dsh-market · plugins'))
   assert.ok(metaTexts.includes('注册者: dsh-design-studio · dsh-design-studio-toggle'))
   const subTitles = findAll(page, (node) => node.props.className === 'dem-subTitle').map(textOf)
@@ -743,15 +753,15 @@ test('panel and More toggles write CSS, persist choices, and leave the active pa
   assert.ok(panelStyles(harness).includes('[class*="panelList"] button[aria-label="自动化任务"]'))
   assert.ok(panelStyles(harness).includes('[class*="panelList"] [class*="panelEntry"]:has(button[aria-label="自动化任务"])'))
   assert.ok(panelStyles(harness).endsWith('{display:none!important}'))
-  assert.equal(harness.slots.entries('sidebar.panellist').filter((entry) => entry.registrant === SELF).length, 0)
+  assert.equal(harness.slots.entries('sidebar.panellist').filter((entry) => entry.registrant === SELF).length, 1)
 
   page = harness.renderSettings()
   assert.equal(switchFor(page, '自动化任务').props['aria-checked'], false)
-  assert.equal(textOf(findAll(page, (node) => node.props.className === 'dem-stats')[0]), '共 14 个入口，已隐藏 1 个')
+  assert.equal(textOf(findAll(page, (node) => node.props.className === 'dem-stats')[0]), '共 15 个入口，已隐藏 1 个')
 
   switchFor(page, '自动化任务').props.onClick()
   assert.deepEqual(hiddenInStorage(harness), [])
-  assert.equal(panelStyles(harness), '')
+  assert.equal(panelStyles(harness), PANEL_UNPIN_CSS)
   assert.deepEqual(harness.panelInfo.calls, [null])
 
   page = harness.renderSettings()
@@ -763,7 +773,92 @@ test('panel and More toggles write CSS, persist choices, and leave the active pa
   page = harness.renderSettings()
   switchFor(page, '「更多」菜单').props.onClick()
   assert.deepEqual(hiddenInStorage(harness), [])
-  assert.equal(panelStyles(harness), '')
+  assert.equal(panelStyles(harness), PANEL_UNPIN_CSS)
+})
+
+test('the left-sidebar launcher opens the shared manager page and can hide itself', () => {
+  const harness = bootSample({ activePanelId: SELF })
+  const launcher = harness.slots.entries('sidebar.panellist').find((entry) => entry.options.id === SELF)
+  assert.ok(launcher)
+  assert.equal(launcher.options.order, 40)
+  assert.equal(launcher.options.locale, NS)
+  assert.equal(launcher.options.label(), '入口管理')
+  const glyph = launcher.component({ size: 16, active: false })
+  assert.equal(glyph.props.width, 16)
+  assert.equal(glyph.props.height, 16)
+
+  const panel = harness.slots.entries('main').find((entry) => entry.options.key === SELF)
+  assert.ok(panel)
+  assert.equal(panel.options.locale, NS)
+  const injected = panel.options.inject()
+  assert.equal(typeof injected.toggle, 'function')
+  assert.equal(typeof injected.selectPanel, 'function')
+  const renderMain = () => {
+    renderHooks = { states: harness.hookStates, cursor: 0 }
+    try {
+      return expand(panel.component({
+        ...injected,
+        t: harness.locale.bind(NS),
+        usePanelInfo: (selector) => selector({ activePanelId: harness.panelInfo.activePanelId }),
+      }))[0]
+    } finally {
+      renderHooks = null
+    }
+  }
+  let page = renderMain()
+  assert.equal(page.props.className, 'dem-panel')
+  assert.equal(textOf(findAll(page, (node) => node.props.className === 'dem-title')[0]), '入口管理')
+  assert.ok(switchTitles(page).includes('入口管理'))
+  assert.equal(switchFor(page, '入口管理').props['aria-checked'], true)
+  assert.equal(
+    textOf(findAll(page, (node) => node.props.className === 'dem-stats')[0]),
+    '共 15 个入口，已隐藏 0 个',
+  )
+
+  // Turning off the launcher's own switch hides its sidebar row and, because
+  // that panel is open right now, leaves it for the conversation view.
+  switchFor(page, '入口管理').props.onClick()
+  assert.deepEqual(hiddenInStorage(harness), ['panel::dsh-entry-manager'])
+  assert.deepEqual(harness.panelInfo.calls, [null])
+  assert.equal(harness.panelInfo.activePanelId, null)
+  assert.ok(panelStyles(harness).includes('[class*="panelList"] button[aria-label="入口管理"]'))
+  assert.ok(panelStyles(harness).includes('[class*="panelList"] [class*="panelEntry"]:has(button[aria-label="入口管理"])'))
+  assert.ok(panelStyles(harness).includes('[class*="panelList"] [class*="panelUnpin"]'))
+
+  page = renderMain()
+  assert.equal(switchFor(page, '入口管理').props['aria-checked'], false)
+  assert.equal(
+    textOf(findAll(page, (node) => node.props.className === 'dem-stats')[0]),
+    '共 15 个入口，已隐藏 1 个',
+  )
+  switchFor(page, '入口管理').props.onClick()
+  assert.deepEqual(hiddenInStorage(harness), [])
+  assert.equal(panelStyles(harness), PANEL_UNPIN_CSS)
+  page = renderMain()
+  assert.equal(switchFor(page, '入口管理').props['aria-checked'], true)
+
+  harness.locale.setActive('en')
+  assert.equal(launcher.options.label(), 'Entry manager')
+})
+
+test('a stored self-hide record is treated as a live switch for the launcher', () => {
+  const storage = createStorage({ [STORAGE_KEY]: JSON.stringify(['panel::dsh-entry-manager']) })
+  const harness = bootSample({ storage })
+  let page = harness.renderSettings()
+  assert.equal(switchFor(page, '入口管理').props['aria-checked'], false)
+  assert.ok(panelStyles(harness).includes('[class*="panelList"] button[aria-label="入口管理"]'))
+  assert.ok(panelStyles(harness).includes('[class*="panelList"] [class*="panelEntry"]:has(button[aria-label="入口管理"])'))
+  assert.ok(panelStyles(harness).includes('[class*="panelList"] [class*="panelUnpin"]'))
+  assert.equal(groupTitles(page).includes('已不存在的记录'), false)
+  assert.equal(
+    textOf(findAll(page, (node) => node.props.className === 'dem-stats')[0]),
+    '共 15 个入口，已隐藏 1 个',
+  )
+  switchFor(page, '入口管理').props.onClick()
+  assert.deepEqual(hiddenInStorage(harness), [])
+  assert.equal(panelStyles(harness), PANEL_UNPIN_CSS)
+  page = harness.renderSettings()
+  assert.equal(switchFor(page, '入口管理').props['aria-checked'], true)
 })
 
 test('panel labels with quotes or backslashes are escaped in the CSS selector', () => {
@@ -803,7 +898,7 @@ test('footer and composer toggles shadow entries while keeping the original rows
 
   page = harness.renderSettings()
   assert.equal(switchFor(page, '费用').props['aria-checked'], false)
-  assert.equal(textOf(findAll(page, (node) => node.props.className === 'dem-stats')[0]), '共 14 个入口，已隐藏 1 个')
+  assert.equal(textOf(findAll(page, (node) => node.props.className === 'dem-stats')[0]), '共 15 个入口，已隐藏 1 个')
 
   switchFor(page, '设计台').props.onClick()
   assert.deepEqual(hiddenInStorage(harness), ['footer::cost-meter', 'composer::conversation.input.left::dsh-design-studio-toggle'])
@@ -815,7 +910,7 @@ test('footer and composer toggles shadow entries while keeping the original rows
 
   page = harness.renderSettings()
   assert.equal(switchFor(page, '设计台').props['aria-checked'], false)
-  assert.equal(switchTitles(page).length, 14)
+  assert.equal(switchTitles(page).length, 15)
 
   switchFor(page, '设计台').props.onClick()
   assert.equal(shadowsIn(harness, 'conversation.input.left').length, 0)
@@ -845,7 +940,7 @@ test('official composer core entries are never listed or shadowed even if a hidd
   const page = harness.renderSettings()
   const titles = switchTitles(page)
   for (const title of ['待办', '目标', '队列']) assert.ok(!titles.includes(title))
-  assert.equal(textOf(findAll(page, (node) => node.props.className === 'dem-stats')[0]), '共 14 个入口，已隐藏 0 个')
+  assert.equal(textOf(findAll(page, (node) => node.props.className === 'dem-stats')[0]), '共 15 个入口，已隐藏 0 个')
   assert.deepEqual(groupTitles(page).at(-1), '已不存在的记录')
   const staleTitles = findAll(page, (node) => node.props.className === 'dem-label')
     .map(textOf)
@@ -931,7 +1026,7 @@ test('locale switches update page copy, labels, and CSS selectors without changi
   assert.equal(textOf(findAll(page, (node) => node.props.className === 'dem-title')[0]), 'Entry manager')
   assert.equal(
     textOf(findAll(page, (node) => node.props.className === 'dem-stats')[0]),
-    '12 entries, 2 hidden',
+    '13 entries, 2 hidden',
   )
   assert.equal(switchFor(page, 'Schedules').props['aria-checked'], false)
   assert.equal(switchFor(page, 'Browser').props['aria-checked'], false)
@@ -948,7 +1043,7 @@ test('locale switches update page copy, labels, and CSS selectors without changi
   assert.deepEqual(hiddenInStorage(harness), ['panel::schedules', 'guide::browser'])
 
   switchFor(page, 'Schedules').props.onClick()
-  assert.equal(panelStyles(harness), '')
+  assert.equal(panelStyles(harness), PANEL_UNPIN_CSS)
   assert.deepEqual(hiddenInStorage(harness), ['guide::browser'])
 })
 
@@ -980,7 +1075,7 @@ test('legacy choices migrate once into the unified key and legacy keys stay unto
   assert.equal(switchFor(page, '费用').props['aria-checked'], false)
   assert.equal(switchFor(page, '浏览器').props['aria-checked'], false)
   assert.equal(switchFor(page, '设计台').props['aria-checked'], false)
-  assert.equal(textOf(findAll(page, (node) => node.props.className === 'dem-stats')[0]), '共 14 个入口，已隐藏 5 个')
+  assert.equal(textOf(findAll(page, (node) => node.props.className === 'dem-stats')[0]), '共 15 个入口，已隐藏 5 个')
   assert.ok(panelStyles(harness).includes('aria-label="插件"'))
   assert.ok(panelStyles(harness).includes('aria-haspopup="menu"'))
   assert.ok(guideStyles(harness).includes('[data-sidebar-right-guide-entry="browser"]'))
@@ -993,7 +1088,7 @@ test('legacy choices migrate once into the unified key and legacy keys stay unto
   })
   const second = bootSample({ storage: alreadyUnified })
   assert.deepEqual(hiddenInStorage(second), [])
-  assert.equal(panelStyles(second), '')
+  assert.equal(panelStyles(second), PANEL_UNPIN_CSS)
   assert.equal(guideStyles(second), '')
   assert.equal(shadowsIn(second, 'sidebar.footer.action').length, 0)
   assert.equal(shadowsIn(second, 'conversation.input.left').length, 0)
@@ -1018,7 +1113,7 @@ test('unified store drops duplicate and malformed records', () => {
   })
   const harness = bootSample({ storage })
   const page = harness.renderSettings()
-  assert.equal(textOf(findAll(page, (node) => node.props.className === 'dem-stats')[0]), '共 14 个入口，已隐藏 2 个')
+  assert.equal(textOf(findAll(page, (node) => node.props.className === 'dem-stats')[0]), '共 15 个入口，已隐藏 2 个')
   assert.equal(switchFor(page, '插件').props['aria-checked'], false)
   assert.equal(switchFor(page, '文件').props['aria-checked'], false)
   assert.equal(groupTitles(page).includes('已不存在的记录'), false)
@@ -1147,6 +1242,8 @@ test('disposing removes styles, shadows, settings entries, and all subscriptions
   assert.equal(guide.listeners.size, 1)
   assert.ok(harness.slots.entries('settings.section').some((entry) => entry.options.id === SELF))
   assert.ok(harness.slots.entries('settings.section.icon').some((entry) => entry.options.id === SELF))
+  assert.ok(harness.slots.entries('main').some((entry) => entry.options.key === SELF))
+  assert.ok(harness.slots.entries('sidebar.panellist').some((entry) => entry.options.id === SELF))
   assert.ok(harness.slots.totalListeners() > 0)
   assert.ok(harness.locale.listeners.size > 0)
 
@@ -1162,6 +1259,8 @@ test('disposing removes styles, shadows, settings entries, and all subscriptions
   assert.equal(harness.locale.listeners.size, 0)
   assert.equal(harness.slots.entries('settings.section').some((entry) => entry.options.id === SELF), false)
   assert.equal(harness.slots.entries('settings.section.icon').some((entry) => entry.options.id === SELF), false)
+  assert.equal(harness.slots.entries('main').some((entry) => entry.options.key === SELF), false)
+  assert.equal(harness.slots.entries('sidebar.panellist').some((entry) => entry.options.id === SELF), false)
   // The persisted choice survives teardown.
   assert.deepEqual(hiddenInStorage(harness), [
     'panel::plugins',
@@ -1208,7 +1307,7 @@ test('settings page is split into four tabs and only the active panel is shown',
   assert.equal(list.length, 1)
   assert.equal(list[0].props['aria-label'], '入口分类')
   assert.deepEqual(tabState(page), [
-    { label: '面板入口', count: 3, selected: true, tabIndex: 0, controls: 'dem-tabpanel-panels', id: 'dem-tab-panels' },
+    { label: '面板入口', count: 4, selected: true, tabIndex: 0, controls: 'dem-tabpanel-panels', id: 'dem-tab-panels' },
     { label: '底部操作', count: 2, selected: false, tabIndex: -1, controls: 'dem-tabpanel-footers', id: 'dem-tab-footers' },
     { label: '开始页卡片', count: 3, selected: false, tabIndex: -1, controls: 'dem-tabpanel-guides', id: 'dem-tab-guides' },
     { label: '输入栏', count: 6, selected: false, tabIndex: -1, controls: 'dem-tabpanel-composers', id: 'dem-tab-composers' },
@@ -1250,7 +1349,7 @@ test('clicking a tab switches the selected tab and its panel, and toggles persis
   // Toggle a card inside the active tab, then switch away and back: the choice sticks and the count updates.
   switchFor(page, '浏览器').props.onClick()
   page = harness.renderSettings()
-  assert.deepEqual(tabState(page).map((tab) => tab.count), [3, 2, 3, 6])
+  assert.deepEqual(tabState(page).map((tab) => tab.count), [4, 2, 3, 6])
   assert.equal(switchFor(page, '浏览器').props['aria-checked'], false)
 
   tabFor(page, '底部操作').props.onClick()
@@ -1260,7 +1359,7 @@ test('clicking a tab switches the selected tab and its panel, and toggles persis
   switchFor(page, '费用').props.onClick()
   page = harness.renderSettings()
   assert.deepEqual(visiblePanelKeys(page), ['dem-tabpanel-footers'])
-  assert.deepEqual(tabState(page).map((tab) => tab.count), [3, 2, 3, 6])
+  assert.deepEqual(tabState(page).map((tab) => tab.count), [4, 2, 3, 6])
 
   tabFor(page, '输入栏').props.onClick()
   page = harness.renderSettings()
@@ -1287,24 +1386,24 @@ test('clicking a tab switches the selected tab and its panel, and toggles persis
 test('tab counts follow live registrations and the More button availability', () => {
   const harness = bootSample()
   let page = harness.renderSettings()
-  assert.deepEqual(tabState(page).map((tab) => tab.count), [3, 2, 3, 6])
+  assert.deepEqual(tabState(page).map((tab) => tab.count), [4, 2, 3, 6])
 
   const removeMore = harness.slots.addEntry // keep reference to slots helper
   assert.equal(typeof removeMore, 'function')
   harness.slots.undeclareSlot('sidebar.panellist.actions')
   harness.slots.declareSlot('sidebar.panellist.actions')
   page = harness.renderSettings()
-  assert.deepEqual(tabState(page).map((tab) => tab.count), [2, 2, 3, 6])
+  assert.deepEqual(tabState(page).map((tab) => tab.count), [3, 2, 3, 6])
   assert.ok(!switchTitles(page).includes('「更多」菜单'))
 
   harness.slots.addEntry('sidebar.panellist.actions', { id: 'entry-customization', order: 0, registrant: 'Nv' })
   page = harness.renderSettings()
-  assert.deepEqual(tabState(page).map((tab) => tab.count), [3, 2, 3, 6])
+  assert.deepEqual(tabState(page).map((tab) => tab.count), [4, 2, 3, 6])
   assert.ok(switchTitles(page).includes('「更多」菜单'))
 
   const late = bootSample({ guide: createGuideRegistry([]) })
   page = late.renderSettings()
-  assert.deepEqual(tabState(page).map((tab) => tab.count), [3, 2, 0, 6])
+  assert.deepEqual(tabState(page).map((tab) => tab.count), [4, 2, 0, 6])
 })
 
 test('arrow keys, Home and End move between tabs and focus follows the selection', () => {

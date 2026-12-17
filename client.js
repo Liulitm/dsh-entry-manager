@@ -35,6 +35,8 @@ window.__ModuleLoader__.load({
     const PANEL_STYLE_ID = 'dsh-entry-manager/panel.css'
     const GUIDE_STYLE_ID = 'dsh-entry-manager/guide.css'
 
+    // The sidebar row id and the main-panel key share this value.
+    const PANEL_ID = SELF
     const PANEL_SLOT = 'sidebar.panellist'
     const PANEL_ACTIONS_SLOT = 'sidebar.panellist.actions'
     const FOOTER_SLOT = 'sidebar.footer.action'
@@ -157,6 +159,11 @@ window.__ModuleLoader__.load({
      */
     const PAGE_CSS = [
       '.dem-root{display:flex;flex-direction:column;gap:24px;padding:8px 0;min-width:0;color:var(--dsw-alias-label-primary);font-size:14px}',
+      // Main-area host for the same page: the wrapper owns scrolling and padding.
+      '.dem-panel{box-sizing:border-box;flex:1 1 auto;height:100%;min-height:0;overflow-y:auto;padding:24px clamp(20px,4vw,48px) 40px}',
+      '.dem-panel>.dem-root{max-width:960px;margin:0 auto}',
+      // On macOS the hidden title bar would cover the page head; clear it.
+      'html[data-platform="darwin"] .dem-panel{padding-top:calc(24px + var(--dsh-frame-top-clearance,0px))}',
       '.dem-head{display:flex;flex-direction:column;gap:6px}',
       '.dem-title{margin:0;font-size:18px;line-height:28px;font-weight:500}',
       '.dem-intro{margin:0;color:var(--dsw-alias-label-secondary);line-height:1.6}',
@@ -259,13 +266,19 @@ window.__ModuleLoader__.load({
 
     /**
      * Hide chosen panel rows together with their wrapper, so the panel list's
-     * gap and the hover-only unpin button do not leave an empty row behind.
-     * Rows are addressed by the label the sidebar paints from this same ledger,
-     * so a locale switch changes the selectors along with the labels. The More
-     * button is the only panel-list button with `aria-haspopup="menu"`.
+     * gap does not leave an empty row behind. Rows are addressed by the label
+     * the sidebar paints from this same ledger, so a locale switch changes the
+     * selectors along with the labels. The More button is the only panel-list
+     * button with `aria-haspopup="menu"`.
+     *
+     * The sidebar's hover-only unpin control is hidden in every panel row: it
+     * removes an entry through in-memory state and is easy to hit by accident,
+     * while this manager's switches are the place to toggle panels. The More
+     * menu's own pin action sits outside `panelList` and stays available.
      */
     function buildPanelCss(hiddenIds, rows) {
       const selectors = new Set()
+      selectors.add('[class*="panelList"] [class*="panelUnpin"]')
       for (const id of hiddenIds) {
         if (id === MORE_ID) {
           selectors.add('[class*="panelList"] button[aria-haspopup="menu"]')
@@ -278,7 +291,6 @@ window.__ModuleLoader__.load({
         selectors.add('[class*="panelList"] button[aria-label=' + attr + ']')
         selectors.add('[class*="panelList"] [class*="panelEntry"]:has(button[aria-label=' + attr + '])')
       }
-      if (selectors.size === 0) return ''
       return [...selectors].join(',\n') + '{display:none!important}'
     }
 
@@ -923,6 +935,11 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Main-area host for the same manager page, laid out for the centre column. */
+    function EntryManagerPanel(props) {
+      return h('div', { className: 'dem-panel' }, h(EntryManagerSection, props))
+    }
+
     /** The settings navigation glyph, addressed by the matching section id. */
     function SettingsIcon(props) {
       return h(
@@ -1161,6 +1178,46 @@ window.__ModuleLoader__.load({
             ),
           ),
         'entry-manager: settings section',
+      )
+
+      // The left-sidebar "Entry manager" row. A `sidebar.panellist` id opens
+      // the root-scoped `main` cell with the same key, so the click lands on
+      // the manager page in the centre column instead of the settings dialog.
+      // Both slots wait for their declarations: ui-layout and ui-sidebar may
+      // activate after this bundle.
+      ctx.effect(
+        () =>
+          ctx.slots.inject('main', () =>
+            ctx.slots.register(
+              {
+                name: 'main',
+                key: PANEL_ID,
+                locale: NS,
+                registrant: SELF,
+                inject: pageInject,
+              },
+              EntryManagerPanel,
+            ),
+          ),
+        'entry-manager: main panel',
+      )
+
+      ctx.effect(
+        () =>
+          ctx.slots.inject('sidebar.panellist', () =>
+            ctx.slots.register(
+              {
+                name: 'sidebar.panellist',
+                id: PANEL_ID,
+                order: 40,
+                label: () => t('navLabel'),
+                locale: NS,
+                registrant: SELF,
+              },
+              SettingsIcon,
+            ),
+          ),
+        'entry-manager: sidebar entry',
       )
     }
 
