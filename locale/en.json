@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Entry manager",
+    "description": "Manage left sidebar panels, footer actions, right start-page cards, and composer entries from Settings → Entry manager. See who registered each entry and hide the ones you do not need. Choices are stored on this machine and persist across restarts."
+  }
+}

@@ -1,0 +1,8 @@
+# dsh-entry-manager bundle patch
+#
+# Installing through the official CLI or Plugin Manager appends this package to
+# `dsh.profile.bundles`; the profile boot then merges this patch, which inserts
+# the single plugin row below.
+- insert:
+    - id: dsh-entry-manager
+      name: 'dsh-entry-manager'
