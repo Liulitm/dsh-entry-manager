@@ -1,6 +1,6 @@
 {
   "name": "dsh-entry-manager",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Manage entries injected into the DSH sidebars and composer: see who registered each one and hide what you do not need.",
   "license": "MIT",

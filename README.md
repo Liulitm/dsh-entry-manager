@@ -46,19 +46,6 @@ dsh plugin --profile desktop add D:\dsh-plugins\dsh-entry-manager
 - **右侧开始页卡片**：`sidebarRightTabs` 是普通服务，登记每种标签类型，宿主据此画开始页卡片。每张卡片带 `data-sidebar-right-guide-entry=<kind>`，外层是 `entryCell` 包装盒。插件用 `ctx.inject(['sidebarRightTabs'], ...)` 等服务出现，再写样式表同时隐藏卡片和包装盒，避免留下空隙。
 - **本地存储**：所有选择存在一个键 `dsh-entry-manager:hidden` 里，条目键形如 `panel::id`、`footer::id`、`guide::kind`、`composer::slot::id`。
 
-## 从旧版配置迁移
-
-如果你之前用过 `dsh-sidebar-manager` 或 `dsh-composer-manager`，第一次加载时如果 `dsh-entry-manager:hidden` 还不存在，会读取它们留下的四个 localStorage 键：
-
-- `dsh-sidebar-manager:hidden`
-- `dsh-sidebar-manager:footer-hidden`
-- `dsh-sidebar-manager:guide-hidden`
-- `dsh-composer-manager:hidden`
-
-旧选择会合并去重后写入新键，旧键保持原样，不会被删除或改写。新键已经存在时不再读取旧键，所以清空所有选择后不会又被旧配置恢复。
-
-如果某个旧条目现在没有插件注册了，它会留在设置页底部的「已不存在的记录」里，可以单独删除。
-
 ## 注意
 
 - 这里只控制入口是否显示，不改变插件本身的功能状态。例如隐藏输入栏里的设计台按钮后，设计工具默认仍然可用；要按会话停用设计工具，请直接点输入框里原来的「设计台」开关。隐藏入口也不会停用插件的命令、侧栏面板等功能。
@@ -76,11 +63,3 @@ dsh plugin --profile desktop add D:\dsh-plugins\dsh-entry-manager
 ```
 node test/client.test.mjs
 ```
-
-## 发布新版本
-
-1. 修改 `package.json` 里的 `version`，比如从 `0.1.0` 改成 `0.1.1`。
-2. 提交并推送：`git add . && git commit -m "v0.1.1" && git push`。
-3. 推送版本标签：`git tag v0.1.1 && git push origin v0.1.1`。
-
-推送 `v*` 标签后，GitHub Actions 会运行 `.github/workflows/publish.yml`：先执行测试，通过后发布到 npm 官方源。仓库的 Secrets 里需要配置一个名为 `NPM_TOKEN` 的 npm 访问令牌（Granular Access Token，勾选对 `dsh-entry-manager` 包的读写权限）。
