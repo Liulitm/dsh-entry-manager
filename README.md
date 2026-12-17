@@ -76,3 +76,11 @@ dsh plugin --profile desktop add D:\dsh-plugins\dsh-entry-manager
 ```
 node test/client.test.mjs
 ```
+
+## 发布新版本
+
+1. 修改 `package.json` 里的 `version`，比如从 `0.1.0` 改成 `0.1.1`。
+2. 提交并推送：`git add . && git commit -m "v0.1.1" && git push`。
+3. 推送版本标签：`git tag v0.1.1 && git push origin v0.1.1`。
+
+推送 `v*` 标签后，GitHub Actions 会运行 `.github/workflows/publish.yml`：先执行测试，通过后发布到 npm 官方源。仓库的 Secrets 里需要配置一个名为 `NPM_TOKEN` 的 npm 访问令牌（Granular Access Token，勾选对 `dsh-entry-manager` 包的读写权限）。
